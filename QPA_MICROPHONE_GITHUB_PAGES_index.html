@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#081b25">
+  <title>QPA · Murojaah Suara</title>
+  <style>
+    :root{color-scheme:dark;--bg:#081b25;--panel:#102d35;--panel2:#173d43;--green:#087a59;--gold:#f6c453;--cream:#fff8e9;--mint:#35d6bb;--muted:#a8c4bd;--red:#ff8c83}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;padding:22px;background:radial-gradient(circle at 15% 5%,#145344 0,transparent 34%),radial-gradient(circle at 90% 95%,#173c50 0,transparent 36%),var(--bg);color:var(--cream);font-family:system-ui,-apple-system,Segoe UI, sans-serif;display:grid;place-items:center}
+    .app{width:min(100%,680px)}
+    .panel{background:linear-gradient(145deg,#12343b,#0d2731);border:1px solid #f6c45345;border-radius:26px;padding:clamp(20px,5vw,36px);box-shadow:0 22px 70px #0007}
+    .brand{text-align:center;color:var(--gold);font-size:12px;font-weight:800;letter-spacing:2px}
+    .owl{text-align:center;font-size:48px;margin:8px 0}
+    h1{text-align:center;font-size:clamp(24px,5vw,34px);line-height:1.2;margin:0;color:var(--cream)}
+    .sub{text-align:center;color:var(--muted);line-height:1.6;margin:10px auto 24px;max-width:480px}
+    .meta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:20px}
+    .chip{background:#ffffff0d;border:1px solid #ffffff20;border-radius:999px;padding:7px 12px;color:var(--gold);font-size:13px}
+    .status{background:#061b24;border:1px solid #ffffff22;border-radius:14px;padding:14px;line-height:1.55;color:var(--muted);min-height:54px;margin:16px 0}
+    .status.ok{border-color:#35d6bb88;color:#aaf3df}.status.warn{border-color:#f6c45388;color:#ffe3a0}.status.err{border-color:#ff8c8388;color:#ffc0ba}
+    .transcript{min-height:120px;direction:rtl;text-align:right;unicode-bidi:plaintext;background:#061b24;border:1px solid #f6c45355;border-radius:16px;padding:18px;font-family:"Noto Naskh Arabic","Amiri",serif;font-size:clamp(23px,5vw,32px);line-height:2;overflow-wrap:anywhere;margin:14px 0}
+    .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+    button{border:0;border-radius:14px;padding:15px 16px;font:700 14px system-ui;cursor:pointer;min-height:52px;transition:transform .15s,opacity .15s}
+    button:active{transform:scale(.98)}button:disabled{opacity:.45;cursor:not-allowed}
+    .primary{background:linear-gradient(135deg,#f6c453,#e6a92e);color:#1b261f}.green{background:linear-gradient(135deg,#35d6bb,#087a59);color:#04251f}.secondary{background:#ffffff12;border:1px solid #ffffff25;color:var(--cream)}.send{grid-column:1/-1;background:linear-gradient(135deg,#35d6bb,#087a59);color:#04251f}
+    .note{font-size:12px;color:var(--muted);line-height:1.65;margin-top:18px;text-align:center}
+    .hidden{display:none!important}
+    @media(max-width:460px){body{padding:12px}.actions{grid-template-columns:1fr}.send{grid-column:auto}}
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="panel">
+      <div class="brand">QUR'AN PUZZLE ADVENTURE</div>
+      <div class="owl">🦉</div>
+      <h1>Murojaah dengan Suara</h1>
+      <p class="sub">Bacalah ayat dengan jelas. Halaman ini menggunakan akses mikrofon langsung dari tab Chrome.</p>
+      <div class="meta">
+        <span class="chip" id="surahChip">Juz 30</span>
+        <span class="chip" id="ayahChip">Latihan membaca</span>
+      </div>
+      <div class="status warn" id="status" role="status" aria-live="polite">Tekan tombol AKTIFKAN MIKROFON untuk memberikan izin, kemudian mulai membaca.</div>
+      <div class="transcript" id="transcript" aria-live="polite">نَصُّ الْقِرَاءَةِ سَيَظْهَرُ هُنَا</div>
+      <div class="actions">
+        <button class="primary" id="permissionBtn" type="button">🎙️ AKTIFKAN MIKROFON</button>
+        <button class="green" id="startBtn" type="button" disabled>▶ MULAI MEMBACA</button>
+        <button class="secondary" id="stopBtn" type="button" disabled>■ BERHENTI</button>
+        <button class="secondary" id="retryBtn" type="button">↻ ULANGI</button>
+        <button class="send" id="sendBtn" type="button" disabled>KIRIM HASIL KE PERMAINAN</button>
+      </div>
+      <p class="note">Pengenalan suara bergantung pada dukungan browser dan koneksi internet. Hasil pengenalan teks tidak menilai tajwid, makhraj, atau kualitas pelafalan. Mikrofon hanya diminta setelah tombol aktivasi ditekan.</p>
+    </section>
+  </main>
+<script>
+(function(){
+  'use strict';
+  const params=new URLSearchParams(location.search);
+  const nonce=params.get('nonce')||'';
+  const surah=params.get('surah')||'';
+  const ayah=params.get('ayah')||'';
+  const statusEl=document.getElementById('status');
+  const transcriptEl=document.getElementById('transcript');
+  const permissionBtn=document.getElementById('permissionBtn');
+  const startBtn=document.getElementById('startBtn');
+  const stopBtn=document.getElementById('stopBtn');
+  const retryBtn=document.getElementById('retryBtn');
+  const sendBtn=document.getElementById('sendBtn');
+  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition||null;
+  let permissionGranted=false;
+  let recognition=null;
+  let listening=false;
+  let finalText='';
+  let interimText='';
+  let lastError='';
+
+  if(surah)document.getElementById('surahChip').textContent=surah;
+  if(ayah)document.getElementById('ayahChip').textContent='Ayat '+ayah;
+  if(!Recognition){
+    setStatus('Browser ini tidak mendukung Web Speech Recognition. Gunakan Chrome atau Edge versi terbaru.','err');
+    startBtn.disabled=true;
+  }
+
+  function setStatus(message,type){
+    statusEl.textContent=message;
+    statusEl.className='status '+(type||'');
+  }
+  function showTranscript(){
+    transcriptEl.textContent=(finalText+' '+interimText).trim()||'🎧 Menunggu bacaan...';
+    sendBtn.disabled=!finalText.trim();
+  }
+  function stopTracks(stream){
+    if(stream)stream.getTracks().forEach(track=>{try{track.stop();}catch(e){}});
+  }
+
+  permissionBtn.addEventListener('click',async function(){
+    if(!navigator.mediaDevices||typeof navigator.mediaDevices.getUserMedia!=='function'){
+      setStatus('Browser tidak menyediakan akses mikrofon langsung. Pastikan membuka halaman HTTPS melalui Chrome atau Edge terbaru.','err');
+      return;
+    }
+    permissionBtn.disabled=true;
+    permissionBtn.textContent='MEMINTA IZIN...';
+    setStatus('Meminta izin mikrofon dari Chrome. Pilih Izinkan jika diminta.','warn');
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      stopTracks(stream);
+      permissionGranted=true;
+      permissionBtn.textContent='✓ MIKROFON DIIZINKAN';
+      startBtn.disabled=!Recognition;
+      setStatus(Recognition?'Mikrofon berhasil diizinkan. Tekan MULAI MEMBACA saat siap.':'Mikrofon diizinkan, tetapi pengenalan suara tidak didukung browser ini.','ok');
+    }catch(error){
+      permissionGranted=false;
+      permissionBtn.disabled=false;
+      permissionBtn.textContent='🎙️ COBA AKTIFKAN LAGI';
+      let message='Mikrofon belum dapat dibuka ('+(error&&error.name||'kesalahan')+').';
+      if(error&&['NotAllowedError','PermissionDeniedError','SecurityError'].includes(error.name))message='Chrome menolak akses mikrofon untuk halaman ini. Periksa izin situs GitHub Pages dan pengaturan privasi perangkat.';
+      else if(error&&['NotFoundError','DevicesNotFoundError'].includes(error.name))message='Perangkat mikrofon tidak ditemukan.';
+      else if(error&&['NotReadableError','TrackStartError'].includes(error.name))message='Mikrofon sedang digunakan aplikasi lain atau tidak dapat dibuka.';
+      setStatus(message,'err');
+    }
+  });
+
+  startBtn.addEventListener('click',function(){
+    if(!permissionGranted){setStatus('Aktifkan izin mikrofon terlebih dahulu.','warn');return;}
+    if(!Recognition){setStatus('Pengenalan suara tidak didukung browser ini.','err');return;}
+    if(listening)return;
+    finalText='';interimText='';lastError='';showTranscript();
+    try{
+      recognition=new Recognition();
+      recognition.lang='ar-SA';
+      recognition.continuous=false;
+      recognition.interimResults=true;
+      recognition.maxAlternatives=3;
+      recognition.onstart=function(){
+        listening=true;startBtn.disabled=true;stopBtn.disabled=false;
+        setStatus('Mikrofon aktif. Silakan bacakan seluruh ayat dalam bahasa Arab.','ok');
+      };
+      recognition.onresult=function(event){
+        const finals=[];const interims=[];
+        for(let i=0;i<event.results.length;i++){
+          const item=event.results[i];
+          const phrase=item[0]&&item[0].transcript?item[0].transcript:'';
+          if(item.isFinal)finals.push(phrase);else interims.push(phrase);
+        }
+        finalText=finals.join(' ').trim();interimText=interims.join(' ').trim();showTranscript();
+        setStatus('Bacaan sedang dikenali. Lanjutkan sampai selesai.','ok');
+      };
+      recognition.onerror=function(event){
+        lastError=event.error||'unknown';
+        if(lastError==='not-allowed'||lastError==='service-not-allowed')setStatus('Layanan pengenalan suara ditolak browser. Izin mikrofon perangkat mungkin tetap aktif; muat ulang halaman dan coba lagi.','err');
+        else if(lastError==='network')setStatus('Layanan pengenalan suara mengalami masalah jaringan. Periksa internet.','err');
+        else if(lastError==='no-speech')setStatus('Belum terdengar bacaan. Tekan MULAI MEMBACA untuk mencoba lagi.','warn');
+        else if(lastError!=='aborted')setStatus('Pengenalan suara mengalami kendala: '+lastError,'err');
+      };
+      recognition.onend=function(){
+        listening=false;startBtn.disabled=!permissionGranted;stopBtn.disabled=true;recognition=null;
+        if(finalText.trim())setStatus('Bacaan berhasil ditangkap. Periksa teks, lalu kirim ke permainan.','ok');
+        else if(!lastError||lastError==='no-speech')setStatus('Bacaan belum tertangkap. Coba dekatkan mikrofon dan ulangi.','warn');
+      };
+      recognition.start();
+    }catch(error){
+      listening=false;startBtn.disabled=!permissionGranted;stopBtn.disabled=true;
+      setStatus('Tidak dapat memulai pengenalan suara: '+(error&&error.message||error),'err');
+    }
+  });
+
+  stopBtn.addEventListener('click',function(){
+    if(recognition){try{recognition.stop();}catch(e){}}
+  });
+  retryBtn.addEventListener('click',function(){
+    if(recognition){try{recognition.abort();}catch(e){}}
+    finalText='';interimText='';lastError='';showTranscript();
+    setStatus(permissionGranted?'Mikrofon siap. Tekan MULAI MEMBACA untuk mencoba lagi.':'Tekan AKTIFKAN MIKROFON untuk memberikan izin.','warn');
+  });
+  sendBtn.addEventListener('click',function(){
+    const text=finalText.trim();
+    if(!text)return;
+    if(window.opener&&!window.opener.closed&&nonce){
+      window.opener.postMessage({
+        source:'QPA_MIC_BRIDGE',type:'QPA_MIC_RESULT',nonce:nonce,
+        transcript:text,surah:surah,ayah:ayah,createdAt:Date.now()
+      },'*');
+      setStatus('Hasil bacaan telah dikirim ke tab permainan. Anda dapat kembali ke QPA.','ok');
+      sendBtn.textContent='✓ HASIL TERKIRIM';
+      sendBtn.disabled=true;
+    }else{
+      setStatus('Halaman ini dibuka sendiri. Teks bacaan dapat disalin secara manual; integrasi dengan QPA aktif setelah dibuka dari tombol permainan.','warn');
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(()=>setStatus('Teks bacaan disalin. Integrasi otomatis tersedia saat halaman dibuka dari QPA.','ok')).catch(()=>{});
+      }
+    }
+  });
+  window.addEventListener('beforeunload',function(){if(recognition){try{recognition.abort();}catch(e){}}});
+})();
+</script>
+</body>
+</html>
